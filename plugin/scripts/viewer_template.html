@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Lifecycle Tree — 全生命周期演进树</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --bg-panel: #111827;
+      --bg-card: #161f30;
+      --bg-card-hover: #1c273d;
+      --bg-elevated: #1e293b;
+      --border: #263248;
+      --border-strong: #334155;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --purple: #a855f7;
+      --emerald: #10b981;
+      --slate: #64748b;
+      --rose: #f43f5e;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+
+    .is-hidden {
+      display: none !important;
+    }
+
+    .app-shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 24px 28px 40px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .header-title h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-title .subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .stats-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .stat-pill {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      min-width: 112px;
+    }
+
+    .stat-pill .stat-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .stat-pill .stat-val {
+      font-size: 20px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+
+    .stat-val.active { color: var(--accent); }
+    .stat-val.buffered { color: var(--emerald); }
+    .stat-val.archived { color: var(--text-muted); }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .filters-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .search-box {
+      position: relative;
+      min-width: 240px;
+    }
+
+    .search-box input {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px 8px 34px;
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .search-box input:focus {
+      border-color: var(--accent);
+    }
+
+    .search-box .search-icon {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-dim);
+      font-size: 13px;
+      pointer-events: none;
+    }
+
+    .filter-select {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .status-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .tab-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .tab-btn.is-active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .action-btn {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 12px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .action-btn:hover {
+      background: var(--bg-card-hover);
+      color: var(--text);
+    }
+
+    /* Split layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.9fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Tree Container */
+    .tree-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      min-height: 460px;
+    }
+
+    .project-group {
+      margin-bottom: 16px;
+    }
+
+    .project-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .project-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .project-header:hover {
+      border-color: var(--border-strong);
+    }
+
+    .project-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .chevron {
+      display: inline-block;
+      font-size: 11px;
+      color: var(--text-muted);
+      transition: transform 0.15s;
+      width: 14px;
+      text-align: center;
+    }
+
+    .chevron.is-collapsed {
+      transform: rotate(-90deg);
+    }
+
+    .count-badge {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      background: rgba(148, 163, 184, 0.12);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .project-body {
+      padding: 10px 0 4px 16px;
+      border-left: 1px dashed var(--border-strong);
+      margin-left: 18px;
+      margin-top: 6px;
+    }
+
+    .branch-group {
+      margin-bottom: 12px;
+    }
+
+    .branch-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 4px 8px;
+      cursor: pointer;
+      user-select: none;
+      margin-bottom: 6px;
+    }
+
+    .branch-header:hover {
+      color: var(--text);
+    }
+
+    .branch-nodes {
+      padding-left: 14px;
+      border-left: 2px solid var(--border);
+      margin-left: 8px;
+    }
+
+    /* Task Node Card */
+    .node-wrapper {
+      position: relative;
+      margin-bottom: 8px;
+    }
+
+    .node-wrapper::before {
+      content: "";
+      position: absolute;
+      left: -14px;
+      top: 20px;
+      width: 14px;
+      height: 2px;
+      background: var(--border);
+    }
+
+    .node-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .node-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+
+    .node-card.is-selected {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+
+    .node-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .node-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .status-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .status-todo { background: rgba(100, 116, 139, 0.2); color: #cbd5e1; }
+    .status-in_progress { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    .status-waiting_user { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .status-waiting_external { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; }
+    .status-done { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .status-archived { background: rgba(71, 85, 105, 0.28); color: #94a3b8; }
+
+    .source-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      padding: 2px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border: 1px solid transparent;
+    }
+
+    .source-antigravity {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+    }
+
+    .source-codex {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.38);
+      color: #6ee7b7;
+    }
+
+    .node-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .node-time {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    .node-summary {
+      font-size: 13px;
+      color: var(--text);
+      margin-top: 8px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .node-inline-details {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.2);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text-muted);
+      word-break: break-word;
+    }
+
+    .node-inline-row strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .node-inline-row.is-pivot {
+      color: #fcd34d;
+    }
+
+    .node-meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .meta-pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text-muted);
+    }
+
+    .meta-pill.pivot {
+      background: rgba(245, 158, 11, 0.14);
+      color: #fbbf24;
+    }
+
+    .meta-pill.countdown {
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+    }
+
+    .children-list {
+      margin-top: 8px;
+      margin-left: 16px;
+      padding-left: 14px;
+      border-left: 2px solid rgba(56, 189, 248, 0.35);
+    }
+
+    /* Detail Panel */
+    .detail-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      position: sticky;
+      top: 20px;
+    }
+
+    .detail-empty {
+      text-align: center;
+      padding: 64px 16px;
+      color: var(--text-dim);
+      font-size: 13px;
+    }
+
+    .detail-header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+    }
+
+    .detail-header h2 {
+      font-size: 17px;
+      font-weight: 700;
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+
+    .detail-meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+      font-size: 12px;
+    }
+
+    .detail-meta-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .detail-meta-item .k {
+      color: var(--text-dim);
+      font-size: 11px;
+      display: block;
+    }
+
+    .detail-meta-item .v {
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      margin-top: 2px;
+      word-break: break-all;
+    }
+
+    .detail-section {
+      margin-bottom: 16px;
+    }
+
+    .detail-section h3 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .detail-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+
+    .pivot-item {
+      border-left: 3px solid var(--amber);
+      padding: 6px 10px;
+      background: rgba(245, 158, 11, 0.08);
+      border-radius: 0 8px 8px 0;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+
+    .pivot-item .pivot-time {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: #fbbf24;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .timeline-list {
+      border-left: 2px solid var(--border-strong);
+      padding-left: 14px;
+      margin-left: 6px;
+    }
+
+    .timeline-entry {
+      position: relative;
+      margin-bottom: 12px;
+      font-size: 12.5px;
+    }
+
+    .timeline-entry::before {
+      content: "";
+      position: absolute;
+      left: -19px;
+      top: 6px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .timeline-time {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+    }
+
+    .copy-btn {
+      margin-top: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--text-dim);
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="header">
+      <div class="header-title">
+        <h1>🌳 Task Lifecycle Tree</h1>
+        <p class="subtitle" id="subtitleInfo">全项目会话演进树 · 动态标题 + 24小时缓冲自动归档</p>
+      </div>
+      <div class="stats-row" id="statsRow"></div>
+    </header>
+
+    <section class="toolbar">
+      <div class="filters-left">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input id="searchInput" type="text" placeholder="搜索任务、修好的问题、方向变化、实现方式…" />
+        </div>
+        <select id="projectSelect" class="filter-select" aria-label="按项目筛选">
+          <option value="all">全部项目</option>
+        </select>
+        <select id="sourceSelect" class="filter-select" aria-label="按工具来源筛选">
+          <option value="all">全部来源</option>
+          <option value="antigravity">Antigravity</option>
+          <option value="codex">Codex</option>
+        </select>
+        <div class="status-tabs" id="statusTabs">
+          <button type="button" class="tab-btn is-active" data-status="all">全部</button>
+          <button type="button" class="tab-btn" data-status="active">活跃待办</button>
+          <button type="button" class="tab-btn" data-status="done">完成缓冲中</button>
+          <button type="button" class="tab-btn" data-status="archived">已归档</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="action-btn" id="expandAllBtn">全部展开</button>
+        <button type="button" class="action-btn" id="collapseAllBtn">全部折叠</button>
+      </div>
+    </section>
+
+    <main class="workspace">
+      <div class="tree-panel" id="treePanel"></div>
+      <aside class="detail-panel" id="detailPanel">
+        <div class="detail-empty" id="detailEmpty">点击左侧任意节点，查看完整时间段、修好了什么、方向变化与实现方式。</div>
+        <div id="detailContent" class="is-hidden"></div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const RAW_DATA = __LIFECYCLE_DATA_JSON__;
+
+    const STATUS_MAP = {
+      todo: { label: "待处理", cls: "status-todo" },
+      in_progress: { label: "进行中", cls: "status-in_progress" },
+      waiting_user: { label: "待我确认", cls: "status-waiting_user" },
+      waiting_external: { label: "等待外部", cls: "status-waiting_external" },
+      done: { label: "已完成(缓冲中)", cls: "status-done" },
+      archived: { label: "已归档", cls: "status-archived" }
+    };
+
+    const SOURCE_MAP = {
+      antigravity: { label: "AGY", fullLabel: "Antigravity", cls: "source-antigravity" },
+      codex: { label: "Codex", fullLabel: "Codex", cls: "source-codex" }
+    };
+
+    const state = {
+      search: "",
+      project: "all",
+      source: "all",
+      statusFilter: "all",
+      selectedId: null,
+      collapsedProjects: new Set(),
+      collapsedBranches: new Set()
+    };
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function fmtLocal(iso) {
+      if (!iso) return "-";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function fmtRange(node) {
+      const start = fmtLocal(node.startedAt);
+      const endIso = node.archivedAt || node.completedAt;
+      if ((node.status === "done" || node.status === "archived") && endIso) {
+        const s = new Date(node.startedAt);
+        const e = new Date(endIso);
+        if (!isNaN(s.getTime()) && !isNaN(e.getTime()) && s.toDateString() === e.toDateString()) {
+          const pad = (n) => String(n).padStart(2, "0");
+          return `${start} ~ ${pad(e.getHours())}:${pad(e.getMinutes())}`;
+        }
+        return `${start} ~ ${fmtLocal(endIso)}`;
+      }
+      return `${start} ~ 进行中`;
+    }
+
+    function remainingBufferHours(node) {
+      if (node.status !== "done" || !node.completedAt) return null;
+      const comp = new Date(node.completedAt).getTime();
+      if (isNaN(comp)) return null;
+      const bufferMs = (RAW_DATA.bufferHours || 24) * 3600 * 1000;
+      const rem = (comp + bufferMs - Date.now()) / (3600 * 1000);
+      return Math.max(0, rem);
+    }
+
+    function matchesFilters(node) {
+      if (state.project !== "all" && (node.projectName || "未分组项目") !== state.project) {
+        return false;
+      }
+      const nodeSrc = node.source || "antigravity";
+      if (state.source !== "all" && nodeSrc !== state.source) {
+        return false;
+      }
+      if (state.statusFilter === "active") {
+        if (node.status === "done" || node.status === "archived") return false;
+      } else if (state.statusFilter !== "all" && node.status !== state.statusFilter) {
+        return false;
+      }
+      if (state.search.trim()) {
+        const q = state.search.trim().toLowerCase();
+        const hay = [
+          node.title,
+          node.projectName,
+          node.branch,
+          node.summary,
+          node.implementation,
+          ...(node.directionChanges || []).map((d) => d.note)
+        ].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }
+
+    function renderStats() {
+      const nodes = RAW_DATA.nodes || [];
+      const total = nodes.length;
+      const agyCount = nodes.filter((n) => (n.source || "antigravity") === "antigravity").length;
+      const codexCount = nodes.filter((n) => n.source === "codex").length;
+      const active = nodes.filter((n) => n.status !== "done" && n.status !== "archived").length;
+      const buffered = nodes.filter((n) => n.status === "done").length;
+      const archived = nodes.filter((n) => n.status === "archived").length;
+
+      document.getElementById("subtitleInfo").textContent =
+        `更新时间：${fmtLocal(RAW_DATA.generatedAt)} · 归档缓冲期：${RAW_DATA.bufferHours || 24} 小时 · Antigravity ${agyCount} / Codex ${codexCount}`;
+
+      document.getElementById("statsRow").innerHTML = `
+        <div class="stat-pill"><span class="stat-label">总节点</span><span class="stat-val">${total}</span></div>
+        <div class="stat-pill"><span class="stat-label">活跃待办</span><span class="stat-val active">${active}</span></div>
+        <div class="stat-pill"><span class="stat-label">完成缓冲中</span><span class="stat-val buffered">${buffered}</span></div>
+        <div class="stat-pill"><span class="stat-label">已归档</span><span class="stat-val archived">${archived}</span></div>
+      `;
+    }
+
+    function populateProjectSelect() {
+      const select = document.getElementById("projectSelect");
+      const projects = Array.from(new Set((RAW_DATA.nodes || []).map((n) => n.projectName || "未分组项目"))).sort();
+      select.innerHTML = `<option value="all">全部项目 (${projects.length})</option>` +
+        projects.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+    }
+
+    function renderNodeHtml(node, childrenMap) {
+      const sm = STATUS_MAP[node.status] || STATUS_MAP.in_progress;
+      const srcMeta = SOURCE_MAP[node.source || "antigravity"] || SOURCE_MAP.antigravity;
+      const isSelected = state.selectedId === node.conversationId;
+      const pivots = (node.directionChanges || []).length;
+      const remH = remainingBufferHours(node);
+      const children = (childrenMap.get(node.conversationId) || [])
+        .slice()
+        .sort((a, b) => (a.startedAt || "").localeCompare(b.startedAt || ""));
+
+      const pills = [];
+      if (remH !== null) {
+        pills.push(`<span class="meta-pill countdown">⏳ ${remH.toFixed(1)}h 后自动归档</span>`);
+      }
+
+      const inlineRows = [];
+      if (node.implementation) {
+        inlineRows.push(`<div class="node-inline-row"><strong>实现：</strong>${escapeHtml(node.implementation)}</div>`);
+      }
+      if (pivots > 0) {
+        const pivotTexts = (node.directionChanges || []).map((d) => d.note).filter(Boolean).join("；");
+        inlineRows.push(`<div class="node-inline-row is-pivot"><strong>方向变化：</strong>${escapeHtml(pivotTexts)}</div>`);
+      }
+
+      return `
+        <div class="node-wrapper">
+          <div class="node-card ${isSelected ? "is-selected" : ""}" data-node-id="${escapeHtml(node.conversationId)}">
+            <div class="node-top">
+              <div class="node-title-row">
+                <span class="status-badge ${sm.cls}">${sm.label}</span>
+                <span class="source-badge ${srcMeta.cls}">${srcMeta.label}</span>
+                <span class="node-title">${escapeHtml(node.title || "未命名任务")}</span>
+              </div>
+              <span class="node-time">${escapeHtml(fmtRange(node))}</span>
+            </div>
+            ${node.summary ? `<div class="node-summary">${escapeHtml(node.summary)}</div>` : ""}
+            ${inlineRows.length ? `<div class="node-inline-details">${inlineRows.join("")}</div>` : ""}
+            ${pills.length ? `<div class="node-meta-pills">${pills.join("")}</div>` : ""}
+          </div>
+          ${children.length ? `<div class="children-list">${children.map((c) => renderNodeHtml(c, childrenMap)).join("")}</div>` : ""}
+        </div>
+      `;
+    }
+
+    function renderTree() {
+      const panel = document.getElementById("treePanel");
+      const filtered = (RAW_DATA.nodes || []).filter(matchesFilters);
+
+      if (!filtered.length) {
+        panel.innerHTML = `<div class="empty-state">当前筛选条件下暂无 Lifecycle 节点。</div>`;
+        return;
+      }
+
+      const byProject = new Map();
+      for (const n of filtered) {
+        const proj = n.projectName || "未分组项目";
+        if (!byProject.has(proj)) byProject.set(proj, []);
+        byProject.get(proj).push(n);
+      }
+
+      const projectNames = Array.from(byProject.keys()).sort();
+      panel.innerHTML = projectNames.map((proj) => {
+        const projNodes = byProject.get(proj);
+        const pCollapsed = state.collapsedProjects.has(proj);
+
+        const byBranch = new Map();
+        for (const n of projNodes) {
+          const br = n.branch || "主线任务";
+          if (!byBranch.has(br)) byBranch.set(br, []);
+          byBranch.get(br).push(n);
+        }
+
+        const branchHtml = Array.from(byBranch.keys()).sort().map((br) => {
+          const brKey = `${proj}:::${br}`;
+          const bCollapsed = state.collapsedBranches.has(brKey);
+          const brNodes = byBranch.get(br);
+          const brIds = new Set(brNodes.map((x) => x.conversationId));
+          const childrenMap = new Map();
+          const roots = [];
+          for (const n of brNodes) {
+            if (n.parentId && brIds.has(n.parentId) && n.parentId !== n.conversationId) {
+              if (!childrenMap.has(n.parentId)) childrenMap.set(n.parentId, []);
+              childrenMap.get(n.parentId).push(n);
+            } else {
+              roots.push(n);
+            }
+          }
+          roots.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+
+          return `
+            <div class="branch-group">
+              <div class="branch-header" data-branch-key="${escapeHtml(brKey)}">
+                <span class="chevron ${bCollapsed ? "is-collapsed" : ""}">▼</span>
+                <span>🌿 ${escapeHtml(br)}</span>
+                <span class="count-badge">${brNodes.length}</span>
+              </div>
+              <div class="branch-nodes ${bCollapsed ? "is-hidden" : ""}">
+                ${roots.map((r) => renderNodeHtml(r, childrenMap)).join("")}
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <div class="project-group">
+            <div class="project-header" data-project="${escapeHtml(proj)}">
+              <div class="project-title">
+                <span class="chevron ${pCollapsed ? "is-collapsed" : ""}">▼</span>
+                <span>📁 ${escapeHtml(proj)}</span>
+              </div>
+              <span class="count-badge">${projNodes.length} 个任务</span>
+            </div>
+            <div class="project-body ${pCollapsed ? "is-hidden" : ""}">
+              ${branchHtml}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderDetail() {
+      const emptyEl = document.getElementById("detailEmpty");
+      const contentEl = document.getElementById("detailContent");
+      const node = (RAW_DATA.nodes || []).find((n) => n.conversationId === state.selectedId);
+
+      if (!node) {
+        emptyEl.classList.remove("is-hidden");
+        contentEl.classList.add("is-hidden");
+        return;
+      }
+
+      emptyEl.classList.add("is-hidden");
+      contentEl.classList.remove("is-hidden");
+
+      const sm = STATUS_MAP[node.status] || STATUS_MAP.in_progress;
+      const srcMeta = SOURCE_MAP[node.source || "antigravity"] || SOURCE_MAP.antigravity;
+      const dcs = node.directionChanges || [];
+      const tl = (node.timeline || []).slice().reverse();
+      const remH = remainingBufferHours(node);
+
+      contentEl.innerHTML = `
+        <div class="detail-header">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="status-badge ${sm.cls}">${sm.label}</span>
+            <span class="source-badge ${srcMeta.cls}">${srcMeta.fullLabel}</span>
+            <span class="meta-pill">📁 ${escapeHtml(node.projectName || "未分组项目")}</span>
+            <span class="meta-pill">🌿 ${escapeHtml(node.branch || "主线任务")}</span>
+            ${remH !== null ? `<span class="meta-pill countdown">⏳ 约 ${remH.toFixed(1)}h 后自动归档</span>` : ""}
+          </div>
+          <h2>${escapeHtml(node.title || "未命名任务")}</h2>
+          <div class="detail-meta-grid">
+            <div class="detail-meta-item">
+              <span class="k">时间段</span>
+              <span class="v">${escapeHtml(fmtRange(node))}</span>
+            </div>
+            <div class="detail-meta-item">
+              <span class="k">会话 ID</span>
+              <span class="v">${escapeHtml(node.conversationId)}</span>
+            </div>
+          </div>
+          <button type="button" class="copy-btn" id="copyConvIdBtn">复制会话 ID</button>
+        </div>
+
+        <div class="detail-section">
+          <h3>做了什么 / 修好了什么</h3>
+          <div class="detail-box">${escapeHtml(node.summary || "暂无摘要")}</div>
+        </div>
+
+        <div class="detail-section">
+          <h3>功能大概是怎么实现的</h3>
+          <div class="detail-box">${escapeHtml(node.implementation || "暂无实现记录")}</div>
+        </div>
+
+        <div class="detail-section">
+          <h3>方向上的改变 (${dcs.length})</h3>
+          ${dcs.length
+            ? dcs.map((d) => `<div class="pivot-item"><span class="pivot-time">${escapeHtml(fmtLocal(d.at))}</span>${escapeHtml(d.note)}</div>`).join("")
+            : `<div class="detail-box" style="color:var(--text-dim);">无明显方向转折</div>`
+          }
+        </div>
+
+        <div class="detail-section">
+          <h3>演进时间轴 (${tl.length})</h3>
+          ${tl.length
+            ? `<div class="timeline-list">${tl.map((item) => {
+                const ism = STATUS_MAP[item.status] || STATUS_MAP.in_progress;
+                return `
+                  <div class="timeline-entry">
+                    <div class="timeline-time">${escapeHtml(fmtLocal(item.at))} · ${ism.label}</div>
+                    <div>${escapeHtml(item.summary || item.title || "")}</div>
+                  </div>
+                `;
+              }).join("")}</div>`
+            : `<div class="detail-box" style="color:var(--text-dim);">暂无历史节点</div>`
+          }
+        </div>
+      `;
+
+      const copyBtn = document.getElementById("copyConvIdBtn");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", () => {
+          if (navigator.clipboard) {
+            navigator.clipboard.writeText(node.conversationId).catch(() => {});
+          }
+          copyBtn.textContent = "已复制 ✓";
+          setTimeout(() => { copyBtn.textContent = "复制会话 ID"; }, 1400);
+        });
+      }
+    }
+
+    function bindEvents() {
+      document.getElementById("searchInput").addEventListener("input", (e) => {
+        state.search = e.target.value;
+        renderTree();
+      });
+
+      document.getElementById("projectSelect").addEventListener("change", (e) => {
+        state.project = e.target.value;
+        renderTree();
+      });
+
+      document.getElementById("sourceSelect").addEventListener("change", (e) => {
+        state.source = e.target.value;
+        renderTree();
+      });
+
+      document.getElementById("statusTabs").addEventListener("click", (e) => {
+        const btn = e.target.closest(".tab-btn");
+        if (!btn) return;
+        document.querySelectorAll("#statusTabs .tab-btn").forEach((b) => b.classList.remove("is-active"));
+        btn.classList.add("is-active");
+        state.statusFilter = btn.dataset.status;
+        renderTree();
+      });
+
+      document.getElementById("expandAllBtn").addEventListener("click", () => {
+        state.collapsedProjects.clear();
+        state.collapsedBranches.clear();
+        renderTree();
+      });
+
+      document.getElementById("collapseAllBtn").addEventListener("click", () => {
+        (RAW_DATA.nodes || []).forEach((n) => {
+          const p = n.projectName || "未分组项目";
+          const b = n.branch || "主线任务";
+          state.collapsedProjects.add(p);
+          state.collapsedBranches.add(`${p}:::${b}`);
+        });
+        renderTree();
+      });
+
+      document.getElementById("treePanel").addEventListener("click", (e) => {
+        const card = e.target.closest(".node-card");
+        if (card) {
+          state.selectedId = card.dataset.nodeId;
+          renderTree();
+          renderDetail();
+          return;
+        }
+        const brHeader = e.target.closest(".branch-header");
+        if (brHeader) {
+          const key = brHeader.dataset.branchKey;
+          if (state.collapsedBranches.has(key)) state.collapsedBranches.delete(key);
+          else state.collapsedBranches.add(key);
+          renderTree();
+          return;
+        }
+        const pHeader = e.target.closest(".project-header");
+        if (pHeader) {
+          const proj = pHeader.dataset.project;
+          if (state.collapsedProjects.has(proj)) state.collapsedProjects.delete(proj);
+          else state.collapsedProjects.add(proj);
+          renderTree();
+        }
+      });
+    }
+
+    function init() {
+      renderStats();
+      populateProjectSelect();
+      const nodes = (RAW_DATA.nodes || []).slice().sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+      if (nodes.length) {
+        state.selectedId = nodes[0].conversationId;
+      }
+      bindEvents();
+      renderTree();
+      renderDetail();
+    }
+
+    init();
+  </script>
+</body>
+</html>

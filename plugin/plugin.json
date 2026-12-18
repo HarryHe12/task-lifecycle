@@ -1,0 +1,11 @@
+{
+  "name": "task-lifecycle",
+  "displayName": "Task Lifecycle",
+  "version": "1.0.0",
+  "description": "Automatically syncs dynamic action-item conversation titles, tracks a cross-project Lifecycle Tree (time ranges, fixes, direction changes, implementation summaries), and auto-archives completed conversations after a 24-hour buffer.",
+  "suggestedPrompts": [
+    "打开全项目 Lifecycle 演进树查看历史记录",
+    "检查哪些已完成会话即将满 24 小时自动归档",
+    "把当前会话标记为已完成并记录最终实现总结"
+  ]
+}
