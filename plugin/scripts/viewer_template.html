@@ -809,13 +809,16 @@
         projects.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
     }
 
-    function renderNodeHtml(node, childrenMap) {
+    function renderNodeHtml(node, childrenMap, visited = new Set()) {
+      if (!node || visited.has(node.conversationId)) return "";
+      visited.add(node.conversationId);
       const sm = STATUS_MAP[node.status] || STATUS_MAP.in_progress;
       const srcMeta = SOURCE_MAP[node.source || "antigravity"] || SOURCE_MAP.antigravity;
       const isSelected = state.selectedId === node.conversationId;
       const pivots = (node.directionChanges || []).length;
       const remH = remainingBufferHours(node);
       const children = (childrenMap.get(node.conversationId) || [])
+        .filter((c) => !visited.has(c.conversationId))
         .slice()
         .sort((a, b) => (a.startedAt || "").localeCompare(b.startedAt || ""));
 
@@ -848,7 +851,7 @@
             ${inlineRows.length ? `<div class="node-inline-details">${inlineRows.join("")}</div>` : ""}
             ${pills.length ? `<div class="node-meta-pills">${pills.join("")}</div>` : ""}
           </div>
-          ${children.length ? `<div class="children-list">${children.map((c) => renderNodeHtml(c, childrenMap)).join("")}</div>` : ""}
+          ${children.length ? `<div class="children-list">${children.map((c) => renderNodeHtml(c, childrenMap, visited)).join("")}</div>` : ""}
         </div>
       `;
     }
@@ -897,6 +900,16 @@
             }
           }
           roots.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+          const visited = new Set();
+          const renderedRoots = roots.map((r) => renderNodeHtml(r, childrenMap, visited));
+          const remaining = brNodes
+            .filter((n) => !visited.has(n.conversationId))
+            .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+          for (const orphan of remaining) {
+            if (!visited.has(orphan.conversationId)) {
+              renderedRoots.push(renderNodeHtml(orphan, childrenMap, visited));
+            }
+          }
 
           return `
             <div class="branch-group">
@@ -906,7 +919,7 @@
                 <span class="count-badge">${brNodes.length}</span>
               </div>
               <div class="branch-nodes ${bCollapsed ? "is-hidden" : ""}">
-                ${roots.map((r) => renderNodeHtml(r, childrenMap)).join("")}
+                ${renderedRoots.join("")}
               </div>
             </div>
           `;
